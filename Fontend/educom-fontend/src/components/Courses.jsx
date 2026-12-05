@@ -6,25 +6,41 @@ function Courses() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:1337'
+  const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:1337'
+).replace(/\/$/, '')
 
-  const getCourseImage = (course) => {
-    const slug = course.slug?.toLowerCase() || ''
+ const getCourseImage = (course) => {
+  // Get Strapi media data (Strapi 4 and 5)
+  const media =
+    course.thumbnail?.data?.attributes ||
+    course.thumbnail?.data ||
+    course.thumbnail
 
-    if (slug.includes('figma')) {
-      return '/assets/images/figma.jpg'
-    }
-
-    if (slug.includes('python')) {
-      return '/assets/images/python.jpg'
-    }
-
-    if (slug.includes('marketing')) {
-      return '/assets/images/digital-marketing.jpg'
-    }
-
-    return '/assets/images/student-hero-1.png'
+  // Prefer image uploaded through Strapi
+  if (media?.url) {
+    return media.url.startsWith('http')
+      ? media.url
+      : `${API_URL}${media.url}`
   }
+
+  // Fallback to local images
+  const slug = course.slug?.toLowerCase() || ''
+
+  if (slug.includes('figma')) {
+    return '/assets/images/figma.jpg'
+  }
+
+  if (slug.includes('python')) {
+    return '/assets/images/python.jpg'
+  }
+
+  if (slug.includes('marketing')) {
+    return '/assets/images/digital-marketing.jpg'
+  }
+
+  return '/assets/images/student-hero-1.png'
+}
 
   const getDescription = (description) => {
     if (typeof description === 'string') {
@@ -45,7 +61,7 @@ function Courses() {
   useEffect(() => {
     const fetchCourses = async () => {
       try {
-        const response = await fetch(`${API_URL}/api/courses`)
+        const response = await fetch(`${API_URL}/api/courses?populate=*`)
 
         if (!response.ok) {
           throw new Error('Failed to load courses')
