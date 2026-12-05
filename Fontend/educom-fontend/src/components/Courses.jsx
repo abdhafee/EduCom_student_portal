@@ -1,62 +1,56 @@
-
 import { useEffect, useState } from 'react'
 
-function Courses() {
-  const [courses, setCourses] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const API_URL = (
+const API_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:1337'
 ).replace(/\/$/, '')
 
- const getCourseImage = (course) => {
-  // Get Strapi media data (Strapi 4 and 5)
+// Local images used when a Strapi upload is missing or fails to load
+const getFallbackImage = (course) => {
+  const slug = course.slug?.toLowerCase() || ''
+
+  if (slug.includes('figma')) return '/assets/images/figma.jpg'
+  if (slug.includes('python')) return '/assets/images/python.jpg'
+  if (slug.includes('marketing')) return '/assets/images/digital-marketing.jpg'
+
+  return '/assets/images/student-hero-1.png'
+}
+
+const getCourseImage = (course) => {
+  // Strapi 5 returns a flat object; Strapi 4 nests it under data.attributes
   const media =
     course.thumbnail?.data?.attributes ||
     course.thumbnail?.data ||
     course.thumbnail
 
-  // Prefer image uploaded through Strapi
-  if (media?.url) {
-    return media.url.startsWith('http')
-      ? media.url
-      : `${API_URL}${media.url}`
-  }
+  // Prefer a mid-size version to keep downloads small
+  const url =
+    media?.formats?.medium?.url ||
+    media?.formats?.small?.url ||
+    media?.url
 
-  // Fallback to local images
-  const slug = course.slug?.toLowerCase() || ''
+  if (!url) return getFallbackImage(course)
 
-  if (slug.includes('figma')) {
-    return '/assets/images/figma.jpg'
-  }
-
-  if (slug.includes('python')) {
-    return '/assets/images/python.jpg'
-  }
-
-  if (slug.includes('marketing')) {
-    return '/assets/images/digital-marketing.jpg'
-  }
-
-  return '/assets/images/student-hero-1.png'
+  return url.startsWith('http') ? url : `${API_URL}${url}`
 }
 
-  const getDescription = (description) => {
-    if (typeof description === 'string') {
-      return description
-    }
+const getDescription = (description) => {
+  if (typeof description === 'string') return description
 
-    if (Array.isArray(description)) {
-      return description
-        .flatMap((block) =>
-          (block.children || []).map((child) => child.text || '')
-        )
-        .join(' ')
-    }
-
-    return ''
+  if (Array.isArray(description)) {
+    return description
+      .flatMap((block) =>
+        (block.children || []).map((child) => child.text || '')
+      )
+      .join(' ')
   }
+
+  return ''
+}
+
+function Courses() {
+  const [courses, setCourses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     const fetchCourses = async () => {
@@ -64,7 +58,7 @@ function Courses() {
         const response = await fetch(`${API_URL}/api/courses?populate=*`)
 
         if (!response.ok) {
-          throw new Error('Failed to load courses')
+          throw new Error(`Failed to load courses (${response.status})`)
         }
 
         const result = await response.json()
@@ -108,16 +102,10 @@ function Courses() {
       </div>
 
       {loading && (
-        <p className="text-center py-10 text-gray-500">
-          Loading courses...
-        </p>
+        <p className="text-center py-10 text-gray-500">Loading courses...</p>
       )}
 
-      {error && (
-        <p className="text-center py-10 text-red-500">
-          {error}
-        </p>
-      )}
+      {error && <p className="text-center py-10 text-red-500">{error}</p>}
 
       {!loading && !error && courses.length === 0 && (
         <p className="text-center py-10 text-gray-500">
@@ -141,7 +129,15 @@ function Courses() {
               <img
                 src={getCourseImage(course)}
                 alt={course.title}
-                className="w-full h-50 bg-amber-100 object-fill"
+                loading="lazy"
+                onError={(e) => {
+                  // Uploaded file is missing on the server: use the local image
+                  const fallback = getFallbackImage(course)
+                  if (!e.currentTarget.src.endsWith(fallback)) {
+                    e.currentTarget.src = fallback
+                  }
+                }}
+                className="w-full h-50 bg-amber-100 object-cover"
               />
 
               <div className="p-6">
@@ -149,9 +145,7 @@ function Courses() {
                   {course.category}
                 </p>
 
-                <h3 className="text-lg font-semibold">
-                  {course.title}
-                </h3>
+                <h3 className="text-lg font-semibold">{course.title}</h3>
 
                 <p className="text-sm text-gray-500 mt-3">
                   {getDescription(course.description)}
@@ -165,9 +159,7 @@ function Courses() {
 
                   <span>•</span>
 
-                  <span>
-                    {course.lessons} Lessons
-                  </span>
+                  <span>{course.lessons} Lessons</span>
                 </div>
 
                 <a
